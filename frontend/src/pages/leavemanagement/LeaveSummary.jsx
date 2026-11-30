@@ -543,11 +543,20 @@ const LeaveSummary = () => {
     return new Set(lopApplications.map(a => a.employeeId).filter(Boolean)).size;
   }, [lopApplications]);
 
+  const isDasSoftwareDivision = (div) => {
+    if (!div) return false;
+    const clean = String(div).replace(/[\s()_-]/g, '').toLowerCase();
+    return clean === 'dassoftware' || clean === 'das' || clean.includes('das');
+  };
+
   // Comp-Off Applications Memo & Counters
   const compOffApplications = useMemo(() => {
     return leaveApplications.filter(app => {
       const isCompOff = app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF';
       if (!isCompOff) return false;
+
+      // Only display Comp-Off for DAS Software division employees
+      if (!isDasSoftwareDivision(app.division)) return false;
 
       if (compOffFilterStatus !== 'all' && app.status !== compOffFilterStatus) return false;
 
@@ -563,19 +572,19 @@ const LeaveSummary = () => {
   }, [leaveApplications, compOffFilterStatus, compOffSearch]);
 
   const allCompOffCount = useMemo(() => {
-    return leaveApplications.filter(app => app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF').length;
+    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && isDasSoftwareDivision(app.division)).length;
   }, [leaveApplications]);
 
   const pendingCompOffCount = useMemo(() => {
-    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && app.status === 'Pending').length;
+    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && isDasSoftwareDivision(app.division) && app.status === 'Pending').length;
   }, [leaveApplications]);
 
   const approvedCompOffCount = useMemo(() => {
-    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && app.status === 'Approved').length;
+    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && isDasSoftwareDivision(app.division) && app.status === 'Approved').length;
   }, [leaveApplications]);
 
   const rejectedCompOffCount = useMemo(() => {
-    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && app.status === 'Rejected').length;
+    return leaveApplications.filter(app => (app.leaveType === 'Comp-Off' || app.leaveType === 'COMP_OFF') && isDasSoftwareDivision(app.division) && app.status === 'Rejected').length;
   }, [leaveApplications]);
 
   const compOffTotalDays = useMemo(() => {

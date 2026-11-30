@@ -36,6 +36,12 @@ function toUtcDayRange(dateInput) {
   return { start, end };
 }
 
+function isDasSoftwareDivision(div) {
+  if (!div) return false;
+  const clean = String(div).replace(/[\s()_-]/g, '').toLowerCase();
+  return clean === 'dassoftware' || clean === 'das' || clean.includes('das');
+}
+
 function normalizeLeaveType(value) {
   return String(value || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
 }
@@ -1612,6 +1618,11 @@ router.post('/', auth, checkActiveEmployee, upload.single('supportingDocuments')
     let finalDays = null;
 
     if (normalizedType === 'COMP_OFF') {
+      const applyingEmp = await Employee.findOne({ employeeId: req.user.employeeId }).select('division department').lean();
+      const empDiv = applyingEmp?.division || applyingEmp?.department || '';
+      if (!isDasSoftwareDivision(empDiv)) {
+        return res.status(403).json({ error: 'Comp-Off is only available for employees in the DAS Software division.' });
+      }
       const s = new Date(startDate);
       const e = new Date(endDate);
       if (!startDate || !endDate || isNaN(s.getTime()) || isNaN(e.getTime()) || s > e) {
@@ -1920,6 +1931,11 @@ router.put('/:id', auth, upload.single('supportingDocuments'), async (req, res) 
     let finalRegionalHolidayName = '';
 
     if (normalizedType === 'COMP_OFF') {
+      const applyingEmp = await Employee.findOne({ employeeId: existing.employeeId || req.user.employeeId }).select('division department').lean();
+      const empDiv = applyingEmp?.division || applyingEmp?.department || '';
+      if (!isDasSoftwareDivision(empDiv)) {
+        return res.status(403).json({ error: 'Comp-Off is only available for employees in the DAS Software division.' });
+      }
       const s = new Date(nextStartDate);
       const e = new Date(nextEndDate);
       if (isNaN(s.getTime()) || isNaN(e.getTime()) || s > e) {
@@ -2123,17 +2139,21 @@ const LEAVE_TYPES_CONFIG = [
   }
 ];
 
-function getLeaveTypesForPolicy(policy) {
-  const allLeaveTypes = LEAVE_TYPES_CONFIG.map(t => ({
-    value: t.value,
-    label: t.label
-  }));
+function getLeaveTypesForPolicy(policy, isDasSoftware = false) {
+  const allLeaveTypes = LEAVE_TYPES_CONFIG
+    .filter(t => t.value !== 'COMP_OFF' || isDasSoftware)
+    .map(t => ({
+      value: t.value,
+      label: t.label
+    }));
 
   const allowedLeaveTypes = [];
 
   for (const config of LEAVE_TYPES_CONFIG) {
     let allowed = false;
-    if (config.alwaysDisplay) {
+    if (config.value === 'COMP_OFF') {
+      allowed = isDasSoftware;
+    } else if (config.alwaysDisplay) {
       allowed = true;
     } else if (config.allocationField) {
       const val = policy ? policy[config.allocationField] : config.defaultAllocation;
@@ -2193,7 +2213,9 @@ router.get('/policy/:employeeId', auth, async (req, res) => {
       isDefault: true
     };
 
-    const { allLeaveTypes, allowedLeaveTypes } = getLeaveTypesForPolicy(policyObj);
+    const targetEmp = await Employee.findOne({ employeeId: req.params.employeeId }).select('division department').lean();
+    const isDas = isDasSoftwareDivision(targetEmp?.division || targetEmp?.department);
+    const { allLeaveTypes, allowedLeaveTypes } = getLeaveTypesForPolicy(policyObj, isDas);
     res.json({
       ...policyObj,
       allLeaveTypes,

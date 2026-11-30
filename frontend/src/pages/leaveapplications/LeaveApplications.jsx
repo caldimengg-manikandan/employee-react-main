@@ -48,6 +48,7 @@ const LeaveApplications = () => {
   const [allLeaveTypes, setAllLeaveTypes] = useState(DEFAULT_LEAVE_TYPES);
   const [allowedLeaveTypes, setAllowedLeaveTypes] = useState(DEFAULT_LEAVE_TYPES);
   const [bereavementEnabled, setBereavementEnabled] = useState(false);
+  const [isDasSoftwareUser, setIsDasSoftwareUser] = useState(false);
 
   const [totalLeaveDays, setTotalLeaveDays] = useState(0);
   const [leaveBalance, setLeaveBalance] = useState({
@@ -169,12 +170,22 @@ const LeaveApplications = () => {
       try {
         const profileRes = await (employeeAPI.getMyProfile ? employeeAPI.getMyProfile() : employeeAPI.getProfile());
         const gender = (profileRes.data?.gender || '').toLowerCase();
+        const rawDivision = profileRes.data?.division || profileRes.data?.department || '';
+        const cleanDiv = String(rawDivision).replace(/[\s()_-]/g, '').toLowerCase();
+        const isDas = cleanDiv === 'dassoftware' || cleanDiv === 'das' || cleanDiv.includes('das');
+        setIsDasSoftwareUser(isDas);
+
         let types = [...DEFAULT_LEAVE_TYPES];
 
         if (gender === 'female' || gender === 'f') {
           types = types.filter(t => t.value !== 'PATERNITY');
         } else if (gender === 'male' || gender === 'm') {
           types = types.filter(t => t.value !== 'MATERNITY');
+        }
+
+        // Comp-Off is only available for employees in the DAS Software division
+        if (!isDas) {
+          types = types.filter(t => t.value !== 'COMP_OFF');
         }
 
         setAllLeaveTypes(types);
@@ -190,11 +201,17 @@ const LeaveApplications = () => {
     if (!bereavementEnabled) {
       types = types.filter(t => t.value !== 'BEREAVEMENT');
     }
+    if (!isDasSoftwareUser) {
+      types = types.filter(t => t.value !== 'COMP_OFF');
+    }
     setAllowedLeaveTypes(types);
     if (!bereavementEnabled && leaveData.leaveType === 'BEREAVEMENT') {
       setLeaveData(prev => ({ ...prev, leaveType: 'PL' }));
     }
-  }, [allLeaveTypes, bereavementEnabled]);
+    if (!isDasSoftwareUser && (leaveData.leaveType === 'COMP_OFF' || leaveData.leaveType === 'Comp-Off')) {
+      setLeaveData(prev => ({ ...prev, leaveType: 'PL' }));
+    }
+  }, [allLeaveTypes, bereavementEnabled, isDasSoftwareUser]);
 
   useEffect(() => {
     const fetchRegionalHolidays = async () => {
