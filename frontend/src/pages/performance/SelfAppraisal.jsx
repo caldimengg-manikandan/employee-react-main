@@ -522,6 +522,12 @@ const SelfAppraisal = () => {
     attendancePct: 0,
     loading: false,
   });
+  const [eligibilityInfo, setEligibilityInfo] = useState({
+    loading: false,
+    eligibilityStatus: 'Not Assessed',
+    reasonForNotEligible: '',
+    nextEligibleFinancialYear: '',
+  });
 
   useEffect(() => {
     const fetchMasterAttrs = async () => {
@@ -579,6 +585,37 @@ const SelfAppraisal = () => {
     }
   }, [showNewAppraisalModal]);
 
+  useEffect(() => {
+    if (!showNewAppraisalModal || !newAppraisalYear) return;
+    let active = true;
+    const checkEligibility = async () => {
+      setEligibilityInfo((prev) => ({ ...prev, loading: true }));
+      try {
+        const res = await performanceAPI.getMyAppraisalEligibility({ financialYear: newAppraisalYear });
+        if (!active) return;
+        const data = res.data?.eligibility || {};
+        setEligibilityInfo({
+          loading: false,
+          eligibilityStatus: data.eligibilityStatus || 'Not Assessed',
+          reasonForNotEligible: data.reasonForNotEligible || '',
+          nextEligibleFinancialYear: data.nextEligibleFinancialYear || '',
+        });
+      } catch (err) {
+        if (!active) return;
+        setEligibilityInfo({
+          loading: false,
+          eligibilityStatus: 'Not Assessed',
+          reasonForNotEligible: '',
+          nextEligibleFinancialYear: '',
+        });
+      }
+    };
+    checkEligibility();
+    return () => {
+      active = false;
+    };
+  }, [showNewAppraisalModal, newAppraisalYear]);
+
   // --- Handlers ---
 
   const startNewAppraisal = async () => {
@@ -619,6 +656,29 @@ const SelfAppraisal = () => {
         message: `You cannot create new appraisal for FY ${fy}. Only FY ${openFy} is open now.`
       });
       return;
+    }
+
+    try {
+      const eligRes = await performanceAPI.getMyAppraisalEligibility({ financialYear: fy });
+      const elig = eligRes.data?.eligibility || {};
+      if (elig.eligibilityStatus === 'Not Eligible') {
+        setStatusPopup({
+          isOpen: true,
+          status: 'error',
+          message: `You are marked Not Eligible for the FY ${fy} appraisal cycle${elig.reasonForNotEligible ? ` (${elig.reasonForNotEligible})` : ''}.${elig.nextEligibleFinancialYear ? ` Next eligible cycle: FY ${elig.nextEligibleFinancialYear}.` : ''}`
+        });
+        return;
+      }
+      if (elig.eligibilityStatus === 'Reference Pending') {
+        setStatusPopup({
+          isOpen: true,
+          status: 'info',
+          message: `Your appraisal eligibility for FY ${fy} is Reference Pending HR verification. You cannot proceed until HR verifies your eligibility.`
+        });
+        return;
+      }
+    } catch (eligErr) {
+      console.error('Eligibility check failed:', eligErr);
     }
 
     // Initialize dynamic ratings based on master attributes
@@ -1693,6 +1753,34 @@ const SelfAppraisal = () => {
               </div>
             </div>
 
+            {(eligibilityInfo.eligibilityStatus === 'Not Eligible' || eligibilityInfo.eligibilityStatus === 'Reference Pending') && (
+              <div
+                className={`rounded-xl p-4 border text-sm flex items-start gap-3 ${
+                  eligibilityInfo.eligibilityStatus === 'Not Eligible'
+                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                    : 'bg-amber-50 border-amber-200 text-amber-800'
+                }`}
+              >
+                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5" />
+                <div>
+                  <div className="font-bold">
+                    Eligibility Status: {eligibilityInfo.eligibilityStatus} (FY {newAppraisalYear})
+                  </div>
+                  <p className="text-xs mt-1">
+                    {eligibilityInfo.eligibilityStatus === 'Not Eligible'
+                      ? `You are excluded from the FY ${newAppraisalYear} appraisal cycle${
+                          eligibilityInfo.reasonForNotEligible ? ` (${eligibilityInfo.reasonForNotEligible})` : ''
+                        }.${
+                          eligibilityInfo.nextEligibleFinancialYear
+                            ? ` Next eligible financial year: FY ${eligibilityInfo.nextEligibleFinancialYear}.`
+                            : ''
+                        }`
+                      : `Your appraisal eligibility for FY ${newAppraisalYear} is pending HR verification and cannot proceed until verified.`}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between pt-2 border-t border-dashed border-gray-200">
               <div className="flex items-center space-x-2 text-[11px] text-gray-500">
                 <div className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -1706,6 +1794,11 @@ const SelfAppraisal = () => {
                   Cancel
                 </button>
                 <button
+                  disabled={
+                    eligibilityInfo.loading ||
+                    eligibilityInfo.eligibilityStatus === 'Not Eligible' ||
+                    eligibilityInfo.eligibilityStatus === 'Reference Pending'
+                  }
                   onClick={() => {
                     if (!newAppraisalDivision || !newAppraisalDivision.trim()) {
                       setStatusPopup({
@@ -1718,7 +1811,7 @@ const SelfAppraisal = () => {
                     setShowNewAppraisalModal(false);
                     startNewAppraisal();
                   }}
-                  className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-semibold rounded-full shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none"
+                  className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-semibold rounded-full shadow-sm text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <CheckCircle className="h-4 w-4 mr-2" />
                   Create Appraisal

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Eye, Download, Trash2, Plus, Edit2, Check, X, User, Calendar, Building, CreditCard, DollarSign, Clock, AlertCircle, Power, RefreshCcw } from "lucide-react";
-import { employeeAPI, loanAPI, BASE_URL } from "../../services/api";
-import axios from "axios";
+import { Eye, Download, Trash2, Plus, Edit2, Check, X, User, Calendar, Building, CreditCard, DollarSign, Clock, AlertCircle, Power } from "lucide-react";
+import { employeeAPI, loanAPI } from "../../services/api";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import useNotification from "../../hooks/useNotification";
@@ -41,7 +40,8 @@ export default function LoanSummary() {
     startDate: new Date().toISOString().slice(0, 10),
     location: "Chennai",
     division: "SDS",
-    status: "active"
+    status: "active",
+    remarks: ""
   };
 
   const [form, setForm] = useState(initialForm);
@@ -160,21 +160,6 @@ export default function LoanSummary() {
     }
   }
 
-  async function reconcileLoan(loanId) {
-    try {
-      const response = await axios.post(`${BASE_URL}/loans/${loanId}/reconcile`);
-      if (response.data && response.data.success) {
-        setLoans(prev => prev.map(loan => 
-          loan._id === loanId ? response.data.loan : loan
-        ));
-        showSuccess("Loan balance reconciled with payroll history successfully");
-      }
-    } catch (error) {
-      console.error("Error reconciling loan:", error);
-      showError("Failed to reconcile loan balance");
-    }
-  }
-
   /* -------- FORM HANDLING -------- */
   function handleChange(e) {
     const { name, value } = e.target;
@@ -254,7 +239,8 @@ export default function LoanSummary() {
         location: form.location,
         division: form.division,
         status: "active",
-        paymentEnabled: true
+        paymentEnabled: true,
+        remarks: (form.remarks || "").trim()
       };
       try {
         const response = await loanAPI.create(payload);
@@ -300,7 +286,8 @@ export default function LoanSummary() {
       startDate: loan.startDate ? new Date(loan.startDate).toISOString().split('T')[0] : "",
       location: loan.location,
       division: loan.division,
-      status: loan.status
+      status: loan.status,
+      remarks: loan.remarks || ""
     });
     setShowEditModal(true);
   }
@@ -318,7 +305,8 @@ export default function LoanSummary() {
       startDate: form.startDate,
       location: form.location,
       division: form.division,
-      status: form.status
+      status: form.status,
+      remarks: (form.remarks || "").trim()
     };
 
     try {
@@ -714,6 +702,7 @@ export default function LoanSummary() {
               <th className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider">Tenure</th>
               <th className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider">Monthly EMI</th>
               <th className="px-6 py-3.5 text-right text-xs font-semibold uppercase tracking-wider">Remaining Balance</th>
+              <th className="px-6 py-3.5 text-left text-xs font-semibold uppercase tracking-wider">Remarks</th>
               <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider">Status</th>
               <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider">Payment</th>
               <th className="px-6 py-3.5 text-center text-xs font-semibold uppercase tracking-wider">Actions</th>
@@ -722,7 +711,7 @@ export default function LoanSummary() {
           <tbody className="bg-white divide-y divide-slate-100">
             {loading ? (
               <tr>
-                <td colSpan="12" className="py-10 text-center text-slate-500 font-medium">
+                <td colSpan="13" className="py-10 text-center text-slate-500 font-medium">
                   <div className="flex justify-center items-center gap-2">
                     <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600"></div>
                     Loading Loan Records...
@@ -770,6 +759,11 @@ export default function LoanSummary() {
                       ₹{Number(remainingBalance(loan) || 0).toLocaleString("en-IN")}
                     </span>
                   </td>
+                  <td className="px-6 py-4 max-w-[200px]">
+                    <div className="text-sm text-slate-600 truncate" title={loan.remarks || ""}>
+                      {loan.remarks || "-"}
+                    </div>
+                  </td>
                   <td className="px-6 py-4 text-center whitespace-nowrap">
                     <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider border ${getStatusColor(loan.status)}`}>
                       {loan.status.charAt(0).toUpperCase() + loan.status.slice(1).replace('-', ' ')}
@@ -816,13 +810,6 @@ export default function LoanSummary() {
                         <Download size={16} />
                       </button>
                       <button 
-                        onClick={() => reconcileLoan(loan._id)} 
-                        className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-600 hover:text-white rounded-lg transition-all shadow-sm"
-                        title="Auto-Fix Balance (Sync with Payroll)"
-                      >
-                        <RefreshCcw size={16} />
-                      </button>
-                      <button 
                         onClick={() => deleteLoan(loan)} 
                         className="p-2 bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white rounded-lg transition-all shadow-sm"
                         title="Delete"
@@ -836,7 +823,7 @@ export default function LoanSummary() {
             })}
             {!loading && filteredLoans.length === 0 && (
               <tr>
-                <td colSpan="12" className="py-10 text-center text-gray-500">
+                <td colSpan="13" className="py-10 text-center text-gray-500">
                   <div className="flex flex-col items-center">
                     <AlertCircle size={48} className="text-gray-300 mb-2" />
                     <p className="text-lg">No loans found matching your filters</p>
@@ -913,6 +900,19 @@ export default function LoanSummary() {
                 />
               </div>
               <div>
+                <label className="block text-sm font-medium mb-1">Monthly EMI (Auto-Calculated)</label>
+                <input
+                  type="text"
+                  value={
+                    Number(form.amount) > 0 && Number(form.tenureMonths) > 0
+                      ? `₹${Math.round(Number(form.amount) / Number(form.tenureMonths)).toLocaleString("en-IN")}`
+                      : "₹0"
+                  }
+                  readOnly
+                  className="border p-2 w-full rounded-lg bg-gray-100 font-semibold text-[#262760] cursor-not-allowed"
+                />
+              </div>
+              <div>
                 <label className="block text-sm font-medium mb-1 text-blue-600">Paid Months (Opening Balance)</label>
                 <input 
                   name="paidMonths" 
@@ -964,6 +964,17 @@ export default function LoanSummary() {
                   onChange={handleChange}
                   inputMode="none"
                   className="border p-2 w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-[#262760]"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm font-medium mb-1">Remarks</label>
+                <textarea
+                  name="remarks"
+                  value={form.remarks}
+                  onChange={handleChange}
+                  placeholder="Enter remarks (optional)"
+                  rows={3}
+                  className="border p-2 w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-[#262760] resize-none"
                 />
               </div>
             </div>
@@ -1049,6 +1060,19 @@ export default function LoanSummary() {
                 />
               </div>
               <div>
+                <label className="block text-sm font-medium mb-1">Monthly EMI (Auto-Calculated)</label>
+                <input
+                  type="text"
+                  value={
+                    Number(form.amount) > 0 && Number(form.tenureMonths) > 0
+                      ? `₹${Math.round(Number(form.amount) / Number(form.tenureMonths)).toLocaleString("en-IN")}`
+                      : "₹0"
+                  }
+                  readOnly
+                  className="border p-2 w-full rounded-lg bg-gray-100 font-semibold text-[#262760] cursor-not-allowed"
+                />
+              </div>
+              <div>
                 <label className="block text-sm font-medium mb-1 text-blue-600">Paid Months (Opening Balance)</label>
                 <input 
                   name="paidMonths" 
@@ -1112,6 +1136,17 @@ export default function LoanSummary() {
                   <option value="completed">Completed</option>
                   <option value="on-hold">On Hold</option>
                 </select>
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm font-medium mb-1">Remarks</label>
+                <textarea
+                  name="remarks"
+                  value={form.remarks}
+                  onChange={handleChange}
+                  placeholder="Enter remarks (optional)"
+                  rows={3}
+                  className="border p-2 w-full rounded-lg focus:outline-none focus:ring-2 focus:ring-[#262760] resize-none"
+                />
               </div>
             </div>
 
@@ -1259,6 +1294,12 @@ export default function LoanSummary() {
                     <div className="flex justify-between items-center">
                       <span className="text-gray-600">Paid Months:</span>
                       <span className="font-semibold text-green-900">{selectedLoan.paidMonths || 0}</span>
+                    </div>
+                    <div className="flex justify-between items-start gap-4">
+                      <span className="text-gray-600 shrink-0">Remarks:</span>
+                      <span className="font-medium text-gray-800 text-right break-words">
+                        {selectedLoan.remarks || "-"}
+                      </span>
                     </div>
                   </div>
                 </div>

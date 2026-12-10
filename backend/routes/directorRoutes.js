@@ -7,6 +7,7 @@ const Employee = require('../models/Employee');
 const Payroll = require('../models/Payroll');
 const PayrollHistory = require('../models/PayrollHistory');
 const AuditLog = require('../models/AuditLog');
+const { checkAppraisalEligibility } = require('../services/appraisalEligibilityService');
 
 // Apply JWT Authentication globally to this module
 router.use(auth);
@@ -75,8 +76,16 @@ router.get('/', auth, async (req, res) => {
     const appraisals = await SelfAppraisal.find(query)
       .populate('employeeId', 'name employeeId designation department division avatar ctc location branch status');
 
-    const formattedAppraisals = await Promise.all(appraisals.map(async (app) => {
+    const formattedAppraisals = (await Promise.all(appraisals.map(async (app) => {
       const emp = app.employeeId || {};
+      const eligibility = await checkAppraisalEligibility({
+        employeeRef: emp._id || app.employeeId,
+        employeeId: emp.employeeId,
+        financialYear: app.year
+      });
+      if (tab !== 'completed' && eligibility.eligibilityStatus === 'Not Eligible') {
+        return null;
+      }
       const derivedSalary = Number(app.currentSalarySnapshot || 0);
 
       return {
@@ -145,9 +154,10 @@ router.get('/', auth, async (req, res) => {
         releaseRevisedSnapshot: mapToObj(app.releaseRevisedSnapshot),
         // Fix: Explicitly map promotion fields for Director dashboard display
         promotionRecommendedByReviewer: app.promotion?.recommended || false,
-        newDesignation: app.promotion?.newDesignation || ''
+        newDesignation: app.promotion?.newDesignation || '',
+        eligibilityStatus: eligibility.eligibilityStatus
       };
-    }));
+    }))).filter(Boolean);
 
     res.json(formattedAppraisals);
   } catch (error) {
@@ -167,6 +177,15 @@ router.put('/:id', auth, async (req, res) => {
     const appraisalEmployee = await Employee.findById(appraisal.employeeId);
     if (appraisalEmployee && appraisalEmployee.status !== 'Active') {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot process appraisal for inactive or exited employees.' });
+    }
+
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId,
+      employeeId: appraisalEmployee?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
     }
 
     const {
@@ -285,6 +304,15 @@ router.post('/:id/approve', auth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot approve appraisal for inactive or exited employees.' });
     }
 
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId?._id || appraisal.employeeId,
+      employeeId: appraisal.employeeId?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
+    }
+
     appraisal.status = 'directorApproved';
     if (!appraisal.workflow) appraisal.workflow = {};
     appraisal.workflow.directorApprovedAt = new Date();
@@ -331,6 +359,20 @@ router.post('/release', auth, async (req, res) => {
     const inactiveFound = appraisals.some(app => app.employeeId && app.employeeId.status !== 'Active');
     if (inactiveFound) {
       return res.status(400).json({ success: false, message: 'Some selected employees are not active. Cannot release appraisals for inactive or exited employees.' });
+    }
+
+    for (const app of appraisals) {
+      const eligibility = await checkAppraisalEligibility({
+        employeeRef: app.employeeId?._id || app.employeeId,
+        employeeId: app.employeeId?.employeeId,
+        financialYear: app.year
+      });
+      if (!eligibility.allowed) {
+        return res.status(400).json({
+          success: false,
+          message: `${app.employeeId?.name || 'Employee'}: ${eligibility.message}`
+        });
+      }
     }
 
     const allPayroll = await Payroll.find({});

@@ -183,6 +183,7 @@ const validateLoanApply = [
   body('loanAmount').optional().isNumeric().custom(val => Number(val) >= 0).withMessage('loanAmount must be non-negative'),
   body('amount').optional().isNumeric().custom(val => Number(val) >= 0).withMessage('amount must be non-negative'),
   validateSalary('emiAmount'),
+  body('remarks').optional().isString().withMessage('remarks must be a string'),
   handleValidationErrors
 ];
 

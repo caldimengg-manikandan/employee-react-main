@@ -63,6 +63,7 @@ const UserForm = ({ user, onSubmit, onCancel }) => {
         { key: 'performance_pay', label: 'Performance Pay' },
         { key: 'appraisal_workflow', label: 'Appraisal Workflow' },
         { key: 'appraisal_master', label: 'Appraisal Master' },
+        { key: 'appraisal_eligibility', label: 'Appraisal Eligibility' },
         { key: 'increment_summary', label: 'Increment Summary' },
         { key: 'attendance_summary', label: 'Attendance Summary' },
         { key: 'promotion_history', label: 'Promotion History' }
@@ -189,6 +190,7 @@ const UserForm = ({ user, onSubmit, onCancel }) => {
       'office_holidays',
       'performance_access',
       'self_appraisal',
+      'appraisal_eligibility',
       'performance_pay',
       'salary_slips',
       'policy_portal',

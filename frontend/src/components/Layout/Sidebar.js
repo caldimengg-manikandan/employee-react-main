@@ -1,6 +1,6 @@
 // Sidebar.jsx - Updated with Support Center
 import React, { useState } from "react";
-import { X, ChevronDown, ChevronRight } from "lucide-react";
+import { X, ChevronDown, ChevronRight, UserCheck, Settings } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import {
@@ -63,9 +63,19 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
     if (!permissions.includes('induction_program')) permissions.push('induction_program');
     if (!permissions.includes('induction_admin')) permissions.push('induction_admin');
     if (!permissions.includes('document_templates')) permissions.push('document_templates');
+    if (
+      permissions.includes('appraisal_master') ||
+      permissions.includes('team_appraisal') ||
+      permissions.includes('reviewer_approval') ||
+      role === 'hr' ||
+      role === 'projectmanager'
+    ) {
+      if (!permissions.includes('appraisal_eligibility')) permissions.push('appraisal_eligibility');
+    }
   }
 
   const [openDropdown, setOpenDropdown] = useState(null);
+  const [openSubDropdown, setOpenSubDropdown] = useState(null);
 
   const toggleDropdown = (name) => {
     if (!isDesktopOpen && toggleDesktopSidebar) {
@@ -224,6 +234,7 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
         { name: "Performance Pay", path: "/performance/performance-pay", showForRoles: ["admin", "hr", "director"], permission: "performance_pay" },
         { name: "Appraisal Workflow", path: "/performance/appraisal-workflow", showForRoles: ["admin", "hr", "director"], permission: "appraisal_workflow" },
         { name: "Appraisal Master", path: "/performance/increment-master", showForRoles: ["admin", "hr"], permission: "appraisal_master" },
+        { name: "Appraisal Eligibility", path: "/performance/appraisal-eligibility", showForRoles: ["admin", "hr", "manager", "director", "projectmanager", "project_manager"], permission: "appraisal_eligibility" },
         { name: "Increment Summary", path: "/performance/increment-summary", showForRoles: ["admin", "hr", "manager"], permission: "increment_summary" },
         { name: "Attendance Summary", path: "/performance/attendance-summary", showForRoles: ["admin", "hr", "manager"], permission: "attendance_summary" },
         { name: "Promotion History", path: "/performance/promotion-history", showForRoles: ["admin", "hr"], permission: "promotion_history" },
@@ -442,8 +453,12 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
   const getFilteredChildren = (children) => {
     if (!children) return [];
     return children.filter((child) => {
+      if (child.hasDropdown && child.children) {
+        const subVisible = getFilteredChildren(child.children);
+        if (subVisible.length === 0) return false;
+      }
       if (role === "admin" || role === "director" || role === "manager") return true;
-      if (child.permission && !permissions.includes(child.permission)) {
+      if (!child.hasDropdown && child.permission && !permissions.includes(child.permission)) {
         if (child.permission === 'home') return true; // Special case for home items
         return false;
       }
@@ -496,7 +511,11 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
   const isItemActive = (item) => {
     if (item.path) return location.pathname === item.path;
     if (item.children) {
-      return item.children.some((child) => child.path && location.pathname === child.path);
+      return item.children.some((child) => {
+        if (child.path && location.pathname === child.path) return true;
+        if (child.children) return child.children.some((sub) => sub.path && location.pathname === sub.path);
+        return false;
+      });
     }
     return false;
   };
@@ -521,6 +540,9 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
     "Employee Exit Form": <ArrowRightOnRectangleIcon className="mr-3 h-4 w-4 flex-shrink-0" />,
     "Exit Approval": <ApprovalIcon className="mr-3 h-4 w-4 flex-shrink-0" />,
     "Performance Pay": <CurrencyRupeeIcon className="mr-3 h-4 w-4 flex-shrink-0" />,
+    "Appraisal Master": <Settings className="mr-3 h-4 w-4 flex-shrink-0" />,
+    "Increment & Attributes": <Cog6ToothIcon className="mr-3 h-4 w-4 flex-shrink-0" />,
+    "Appraisal Eligibility": <UserCheck className="mr-3 h-4 w-4 flex-shrink-0" />,
     "Extension Master": <Cog6ToothIcon className="mr-3 h-4 w-4 flex-shrink-0" />,
     "default": <ClockIcon className="mr-3 h-4 w-4 flex-shrink-0" />
   };
@@ -553,10 +575,53 @@ const Sidebar = ({ isOpen, onClose, isDesktopOpen = true, toggleDesktopSidebar }
                   {openDropdown === item.name && isDesktopOpen && (
                     <div className="ml-4 mt-1 mb-2 space-y-1 bg-[#1e2050]/70 rounded-lg py-2 border-l-2 border-[#3730a3]">
                       {getFilteredChildren(item.children).map((child) => (
-                        <Link key={child.path} to={child.path} onClick={onClose} className={`flex items-center px-3 py-2.5 text-sm rounded-md transition-all mx-1 ${isChildActive(child.path) ? "bg-[#1e2050] text-white border-l-2 border-white" : "text-violet-100 hover:bg-[#1e2050] hover:text-white hover:border-l-2 hover:border-violet-300"}`}>
-                          {getChildIcon(child.name)}
-                          <span>{child.name}</span>
-                        </Link>
+                        child.hasDropdown && child.children ? (
+                          <div key={child.name}>
+                            <button
+                              type="button"
+                              onClick={() => setOpenSubDropdown(openSubDropdown === child.name ? null : child.name)}
+                              className={`w-full flex items-center justify-between px-3 py-2.5 text-sm rounded-md transition-all mx-1 ${
+                                child.children.some((sub) => isChildActive(sub.path))
+                                  ? "bg-[#1e2050] text-white border-l-2 border-white"
+                                  : "text-violet-100 hover:bg-[#1e2050] hover:text-white hover:border-l-2 hover:border-violet-300"
+                              }`}
+                            >
+                              <div className="flex items-center">
+                                {getChildIcon(child.name)}
+                                <span>{child.name}</span>
+                              </div>
+                              {openSubDropdown === child.name ? (
+                                <ChevronDown className="h-3.5 w-3.5 mr-1" />
+                              ) : (
+                                <ChevronRight className="h-3.5 w-3.5 mr-1" />
+                              )}
+                            </button>
+                            {openSubDropdown === child.name && (
+                              <div className="ml-3 mt-1 space-y-1 bg-[#171940]/80 rounded-md py-1.5 border-l-2 border-indigo-500/70">
+                                {getFilteredChildren(child.children).map((sub) => (
+                                  <Link
+                                    key={sub.path}
+                                    to={sub.path}
+                                    onClick={onClose}
+                                    className={`flex items-center px-3 py-2 text-xs rounded-md transition-all mx-1 ${
+                                      isChildActive(sub.path)
+                                        ? "bg-[#1e2050] text-white font-semibold border-l-2 border-white"
+                                        : "text-violet-100 hover:bg-[#1e2050] hover:text-white hover:border-l-2 hover:border-violet-300"
+                                    }`}
+                                  >
+                                    {getChildIcon(sub.name)}
+                                    <span>{sub.name}</span>
+                                  </Link>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <Link key={child.path} to={child.path} onClick={onClose} className={`flex items-center px-3 py-2.5 text-sm rounded-md transition-all mx-1 ${isChildActive(child.path) ? "bg-[#1e2050] text-white border-l-2 border-white" : "text-violet-100 hover:bg-[#1e2050] hover:text-white hover:border-l-2 hover:border-violet-300"}`}>
+                            {getChildIcon(child.name)}
+                            <span>{child.name}</span>
+                          </Link>
+                        )
                       ))}
                     </div>
                   )}

@@ -26,6 +26,7 @@ router.post("/", authorizeRoles("admin", "hr", "finance", "director", "manager")
 
     const preparedBody = {
       ...req.body,
+      remarks: typeof req.body.remarks === "string" ? req.body.remarks.trim() : "",
       monthlyEMI,
       remainingBalance,
       paidMonths,
@@ -241,6 +242,9 @@ router.put("/:id", authorizeRoles("admin", "hr", "finance", "director", "manager
 
     const updateBody = {
       ...req.body,
+      ...(req.body.remarks !== undefined
+        ? { remarks: typeof req.body.remarks === "string" ? req.body.remarks.trim() : "" }
+        : {}),
       monthlyEMI,
       paidMonths,
       remainingBalance: remainingBalance < 0 ? 0 : remainingBalance

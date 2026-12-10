@@ -80,6 +80,7 @@ import ReviewerApproval from "./pages/performance/ReviewerApproval";
 import DirectorApproval from "./pages/performance/DirectorApproval";
 import PerformancePay from "./pages/performance/PerformancePay";
 import AppraisalMaster from "./pages/performance/AppraisalMaster";
+import AppraisalEligibility from "./pages/performance/AppraisalEligibility";
 import IncrementSummary from "./pages/performance/IncrementSummary";
 import AttendanceSummary from "./pages/performance/AttendanceSummary";
 import PromotionHistory from "./pages/performance/PromotionHistory";
@@ -633,6 +634,17 @@ function App() {
               element={
                 <ProtectedRoute requiredPermissions={["performance_access", "appraisal_master"]} roles={["admin", "hr"]}>
                   <AppraisalMaster />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="performance/appraisal-eligibility"
+              element={
+                <ProtectedRoute
+                  requiredPermissions={["appraisal_eligibility"]}
+                  roles={["admin", "hr", "manager", "director", "projectmanager", "project_manager"]}
+                >
+                  <AppraisalEligibility />
                 </ProtectedRoute>
               }
             />

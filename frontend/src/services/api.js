@@ -333,6 +333,16 @@ export const performanceAPI = {
   addMasterAttribute: (data) => api.post('/performance/attributes/master/add', data),
   deleteMasterAttribute: (section, key) => api.delete(`/performance/attributes/master/${section}/${key}`),
   calculateIncrement: (data) => api.post('/performance/calculate-increment', data),
+
+  // Appraisal Eligibility
+  getAppraisalEligibilityList: (params) => api.get('/performance/appraisal-eligibility', { params }),
+  getAppraisalEligibilitySummary: (params) => api.get('/performance/appraisal-eligibility/summary', { params }),
+  getAppraisalEligibilityEmployees: () => api.get('/performance/appraisal-eligibility/employees'),
+  getMyAppraisalEligibility: (params) => api.get('/performance/appraisal-eligibility/my-status', { params }),
+  getAppraisalEligibilityById: (id) => api.get(`/performance/appraisal-eligibility/${id}`),
+  createAppraisalEligibility: (data) => api.post('/performance/appraisal-eligibility', data),
+  updateAppraisalEligibility: (id, data) => api.put(`/performance/appraisal-eligibility/${id}`, data),
+  deleteAppraisalEligibility: (id) => api.delete(`/performance/appraisal-eligibility/${id}`),
 };
 
 export const payrollAPI = {

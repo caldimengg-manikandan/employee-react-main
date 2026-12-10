@@ -5,6 +5,7 @@ const SelfAppraisal = require('../models/SelfAppraisal');
 const Employee = require('../models/Employee');
 const Payroll = require('../models/Payroll');
 const AuditLog = require('../models/AuditLog');
+const { checkAppraisalEligibility } = require('../services/appraisalEligibilityService');
 
 const { calculateIncrement } = require('../utils/incrementUtils');
 
@@ -59,8 +60,18 @@ router.get('/', auth, async (req, res) => {
     const appraisals = await SelfAppraisal.find(query)
       .populate('employeeId', 'name employeeId designation department division avatar location branch ctc status');
 
-    const formattedAppraisals = await Promise.all(appraisals.map(async (app) => {
+    const completedStatuses = new Set(['released', 'accepted', 'accepted_pending_effect', 'effective', 'completed']);
+    const formattedAppraisals = (await Promise.all(appraisals.map(async (app) => {
       const emp = app.employeeId || {};
+      const eligibility = await checkAppraisalEligibility({
+        employeeRef: emp._id || app.employeeId,
+        employeeId: emp.employeeId,
+        financialYear: app.year
+      });
+      const isHistorical = completedStatuses.has(String(app.status || '').toLowerCase());
+      if (!isHistorical && eligibility.eligibilityStatus === 'Not Eligible') {
+        return null;
+      }
       
       let derivedSalary = Number(app.currentSalarySnapshot || 0);
       if (derivedSalary === 0) {
@@ -127,11 +138,12 @@ router.get('/', auth, async (req, res) => {
         projects: app.projects || [],
         overallContribution: app.overallContribution || '',
         effectiveDate: app.effectiveDate,
+        eligibilityStatus: eligibility.eligibilityStatus,
         managerReview: app.managerReview || {},
         releaseSalarySnapshot: mapToObj(app.releaseSalarySnapshot),
         releaseRevisedSnapshot: mapToObj(app.releaseRevisedSnapshot)
       };
-    }));
+    }))).filter(Boolean);
 
     res.json(formattedAppraisals);
   } catch (error) {
@@ -156,6 +168,15 @@ router.put('/:id', auth, async (req, res) => {
     const appraisalEmployee = await Employee.findById(appraisal.employeeId);
     if (appraisalEmployee && appraisalEmployee.status !== 'Active') {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot process appraisal for inactive or exited employees.' });
+    }
+
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId,
+      employeeId: appraisalEmployee?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
     }
 
     const {
@@ -229,6 +250,15 @@ router.put('/:id/review', auth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot process appraisal for inactive or exited employees.' });
     }
 
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId,
+      employeeId: appraisalEmployee?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
+    }
+
     const { rating, behaviouralRatings, comments, strengths, areasOfImprovement, submitReview, summary } = req.body;
 
     // Update managerReview fields
@@ -292,6 +322,15 @@ router.post('/:id/approve', auth, async (req, res) => {
 
     if (appraisal.employeeId && appraisal.employeeId.status !== 'Active') {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot approve appraisal for inactive or exited employees.' });
+    }
+
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId?._id || appraisal.employeeId,
+      employeeId: appraisal.employeeId?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
     }
 
     let message = "";

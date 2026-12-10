@@ -60,6 +60,16 @@ const ProtectedRoute = ({
     if (user.role === 'employees') {
         if (!userPermissions.includes('holiday_allowance')) userPermissions.push('holiday_allowance');
         if (!userPermissions.includes('holiday_working_request')) userPermissions.push('holiday_working_request');
+    } else if (['hr', 'projectmanager', 'project_manager'].includes(String(user.role || '').toLowerCase())) {
+        if (
+          userPermissions.includes('appraisal_master') ||
+          userPermissions.includes('team_appraisal') ||
+          userPermissions.includes('reviewer_approval') ||
+          String(user.role || '').toLowerCase() === 'hr' ||
+          String(user.role || '').toLowerCase() === 'projectmanager'
+        ) {
+          if (!userPermissions.includes('appraisal_eligibility')) userPermissions.push('appraisal_eligibility');
+        }
     }
 
     // Switch to .every() to ensure all hierarchical permissions are met

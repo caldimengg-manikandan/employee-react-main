@@ -293,6 +293,7 @@ const UserAccess = () => {
       'director_approval': 'Director Approval',
       'appraisal_workflow': 'Appraisal Workflow',
       'appraisal_master': 'Appraisal Master',
+      'appraisal_eligibility': 'Appraisal Eligibility',
       'increment_summary': 'Increment Summary',
       'attendance_summary': 'Attendance Summary',
       'promotion_history': 'Promotion History',

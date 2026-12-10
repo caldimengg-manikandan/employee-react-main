@@ -80,6 +80,12 @@ const LoanSchema = new mongoose.Schema(
       default: true,
     },
 
+    remarks: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     repaymentHistory: [
       {
         emiMonth: { type: String, required: true },

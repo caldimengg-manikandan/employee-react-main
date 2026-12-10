@@ -6,6 +6,7 @@ const { validatePerformance } = require('../middleware/validation');
 const SelfAppraisal = require('../models/SelfAppraisal');
 const Employee = require('../models/Employee');
 const Payroll = require('../models/Payroll');
+const { checkAppraisalEligibility } = require('../services/appraisalEligibilityService');
 
 // Helper to convert Map to Object
 const mapToObj = (map) => {
@@ -153,6 +154,16 @@ router.post('/self-appraisals', auth, validatePerformance, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot create appraisal for inactive or exited employees.' });
     }
 
+    // Check Appraisal Eligibility for the selected financial year
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: employee._id,
+      employeeId: employee.employeeId,
+      financialYear: year
+    });
+    if (!eligibility.allowed) {
+      return res.status(403).json({ success: false, message: eligibility.message });
+    }
+
     // Check if appraisal for this year already exists
     const existing = await SelfAppraisal.findOne({ 
       employeeId: employee._id, 
@@ -237,6 +248,15 @@ router.put('/self-appraisals/:id', auth, async (req, res) => {
 
     // Submission Logic
     if (status === 'submitted') {
+        const eligibility = await checkAppraisalEligibility({
+          employeeRef: employee._id,
+          employeeId: employee.employeeId,
+          financialYear: appraisal.year
+        });
+        if (!eligibility.allowed) {
+          return res.status(403).json({ success: false, message: eligibility.message });
+        }
+
         appraisal.status = 'submitted';
         appraisal.workflow.submittedAt = new Date();
         

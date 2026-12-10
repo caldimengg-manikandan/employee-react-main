@@ -5,6 +5,7 @@ const SelfAppraisal = require('../models/SelfAppraisal');
 const Employee = require('../models/Employee');
 const Payroll = require('../models/Payroll');
 const AuditLog = require('../models/AuditLog');
+const { checkAppraisalEligibility } = require('../services/appraisalEligibilityService');
 
 const { calculateIncrement } = require('../utils/incrementUtils');
 
@@ -79,9 +80,17 @@ router.get('/', auth, async (req, res) => {
     const appraisals = await SelfAppraisal.find(query)
       .populate('employeeId', 'name employeeId designation department division location branch avatar ctc status');
 
-    const formattedAppraisals = await Promise.all(
+    const formattedAppraisals = (await Promise.all(
       appraisals.map(async (app) => {
         const emp = app.employeeId || {};
+        const eligibility = await checkAppraisalEligibility({
+          employeeRef: emp._id || app.employeeId,
+          employeeId: emp.employeeId,
+          financialYear: app.year
+        });
+        if (tab !== 'completed' && eligibility.eligibilityStatus === 'Not Eligible') {
+          return null;
+        }
         let baseSalary = 0;
         try {
           if (emp.employeeId) {
@@ -157,11 +166,12 @@ router.get('/', auth, async (req, res) => {
           effectiveDate: app.effectiveDate,
           
           promotion: app.promotion || { recommended: false, newDesignation: '' },
+          eligibilityStatus: eligibility.eligibilityStatus,
           releaseSalarySnapshot: mapToObj(app.releaseSalarySnapshot),
           releaseRevisedSnapshot: mapToObj(app.releaseRevisedSnapshot)
         };
       })
-    );
+    )).filter(Boolean);
 
     res.json(formattedAppraisals);
   } catch (error) {
@@ -196,6 +206,15 @@ router.put('/:id', auth, async (req, res) => {
     const appraisalEmployee = await Employee.findById(appraisal.employeeId);
     if (appraisalEmployee && appraisalEmployee.status !== 'Active') {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot process appraisal for inactive or exited employees.' });
+    }
+
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId,
+      employeeId: appraisalEmployee?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
     }
 
     // Validation: Ensure manager performance rating exists
@@ -274,6 +293,15 @@ router.post('/:id/open', auth, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Employee is not active. Cannot process appraisal for inactive or exited employees.' });
     }
 
+    const eligibility = await checkAppraisalEligibility({
+      employeeRef: appraisal.employeeId,
+      employeeId: appraisalEmployee?.employeeId,
+      financialYear: appraisal.year
+    });
+    if (!eligibility.allowed) {
+      return res.status(400).json({ success: false, message: eligibility.message });
+    }
+
     if (appraisal.status === 'reviewerPending' || appraisal.status === 'managerApproved') {
       appraisal.status = 'reviewerInProgress';
       appraisal.updatedAt = Date.now();
@@ -299,6 +327,20 @@ router.post('/submit-director', auth, async (req, res) => {
     
     if (inactiveFound) {
       return res.status(400).json({ success: false, message: 'Some selected employees are not active. Cannot submit appraisals for inactive or exited employees.' });
+    }
+
+    for (const app of eligibleAppraisals) {
+      const eligibility = await checkAppraisalEligibility({
+        employeeRef: app.employeeId?._id || app.employeeId,
+        employeeId: app.employeeId?.employeeId,
+        financialYear: app.year
+      });
+      if (!eligibility.allowed) {
+        return res.status(400).json({
+          success: false,
+          message: `${app.employeeId?.name || 'Employee'}: ${eligibility.message}`
+        });
+      }
     }
 
     await SelfAppraisal.updateMany(
