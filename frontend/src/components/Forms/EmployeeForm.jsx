@@ -1091,7 +1091,9 @@ const EmployeeForm = ({ employee, onSubmit, onCancel, isModal = false }) => {
 
                  <div>
                   <div className="flex items-center justify-between mb-2">
-                    <label className="block text-sm font-medium text-gray-700">Date of Birth <span className="text-red-600">*</span></label>
+                    <label className="block text-sm font-medium text-gray-700">
+                      Date of Birth <span className="text-xs font-normal text-gray-500">(As per Aadhaar or Certificate)</span> <span className="text-red-600">*</span>
+                    </label>
                     {calculateAge(formData.dateOfBirth) && (
                       <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-100 text-blue-800 border border-blue-200">
                         Age: {calculateAge(formData.dateOfBirth)}
